@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Air Quality Dashboard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    h1 { font-size: 1.5rem; font-weight: 600; color: #f8fafc; letter-spacing: -0.02em; }
+    h2 { font-size: 1.1rem; font-weight: 600; color: #f1f5f9; margin-bottom: 16px; }
+
+    .header {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 28px; flex-wrap: wrap; gap: 12px;
+    }
+    .header-right { display: flex; align-items: center; gap: 10px; }
+
+    button {
+      border: none; border-radius: 8px; cursor: pointer;
+      font-size: 0.85rem; padding: 7px 14px; transition: background 0.15s;
+    }
+    .btn-ghost {
+      background: #1e293b; color: #94a3b8; border: 1px solid #334155;
+    }
+    .btn-ghost:hover { background: #273549; color: #e2e8f0; }
+    .btn-primary { background: #3b82f6; color: #fff; font-weight: 600; }
+    .btn-primary:hover { background: #2563eb; }
+    .btn-danger  { background: #7f1d1d; color: #fca5a5; }
+    .btn-danger:hover  { background: #991b1b; }
+
+    .last-updated { font-size: 0.8rem; color: #64748b; }
+
+    /* ── Banners ─────────────────────────────────────────────────────────────── */
+    .banner {
+      display: none; border-radius: 10px; padding: 12px 18px;
+      margin-bottom: 20px; font-size: 0.9rem;
+    }
+    .banner-error   { background: #7f1d1d; color: #fca5a5; }
+    .banner-success { background: #14532d; color: #86efac; }
+
+    /* ── Device grid ─────────────────────────────────────────────────────────── */
+    #devices-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 20px;
+    }
+    .device-card {
+      background: #1e293b; border: 1px solid #334155;
+      border-radius: 14px; padding: 20px;
+    }
+    .device-header {
+      display: flex; align-items: flex-start;
+      justify-content: space-between; margin-bottom: 18px;
+    }
+    .device-name  { font-size: 1rem; font-weight: 600; color: #f1f5f9; line-height: 1.3; }
+    .device-account { font-size: 0.75rem; color: #64748b; margin-top: 3px; }
+
+    .aqi-badge {
+      border-radius: 8px; padding: 4px 12px; font-size: 0.8rem;
+      font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; white-space: nowrap;
+    }
+
+    .readings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .reading-item  { background: #0f172a; border-radius: 10px; padding: 12px 14px; }
+    .reading-label { font-size: 0.7rem; color: #64748b; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+    .reading-value { font-size: 1.4rem; font-weight: 700; line-height: 1; }
+    .reading-unit  { font-size: 0.7rem; color: #94a3b8; margin-top: 2px; }
+
+    .level-good           { color: #4ade80; }
+    .level-moderate       { color: #facc15; }
+    .level-sensitive      { color: #fb923c; }
+    .level-unhealthy      { color: #f87171; }
+    .level-very-unhealthy { color: #c084fc; }
+    .level-hazardous      { color: #f43f5e; }
+    .level-unknown        { color: #94a3b8; }
+    .badge-good           { background: #14532d; color: #4ade80; }
+    .badge-moderate       { background: #422006; color: #facc15; }
+    .badge-sensitive      { background: #431407; color: #fb923c; }
+    .badge-unhealthy      { background: #450a0a; color: #f87171; }
+    .badge-very-unhealthy { background: #3b0764; color: #c084fc; }
+    .badge-hazardous      { background: #4c0519; color: #f43f5e; }
+    .badge-unknown        { background: #1e293b; color: #94a3b8; }
+
+    .skeleton {
+      background: linear-gradient(90deg, #1e293b 25%, #273549 50%, #1e293b 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+      border-radius: 10px; height: 220px;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+
+    .no-data {
+      color: #475569; font-size: 0.9rem; text-align: center;
+      padding: 40px; grid-column: 1 / -1;
+    }
+
+    /* ── Settings panel (slide-in from right) ────────────────────────────────── */
+    #settings-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.6); z-index: 100;
+    }
+    #settings-panel {
+      position: fixed; top: 0; right: 0; bottom: 0; width: 420px; max-width: 100%;
+      background: #1e293b; border-left: 1px solid #334155;
+      padding: 28px 24px; overflow-y: auto; z-index: 101;
+    }
+    .panel-header {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;
+    }
+    .close-btn {
+      background: none; color: #94a3b8; font-size: 1.4rem; padding: 0 6px; border-radius: 6px;
+    }
+    .close-btn:hover { background: #334155; color: #e2e8f0; }
+
+    label { display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 6px; }
+    input[type="text"], textarea {
+      width: 100%; background: #0f172a; border: 1px solid #334155;
+      border-radius: 8px; color: #e2e8f0; font-size: 0.9rem;
+      padding: 9px 12px; outline: none; font-family: inherit;
+    }
+    input[type="text"]:focus, textarea:focus { border-color: #3b82f6; }
+    textarea { resize: vertical; min-height: 100px; font-family: monospace; font-size: 0.78rem; }
+
+    .form-group { margin-bottom: 16px; }
+    .form-actions { display: flex; gap: 10px; margin-top: 4px; }
+
+    .divider { border: none; border-top: 1px solid #334155; margin: 24px 0; }
+
+    .account-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 24px; }
+    .account-item {
+      background: #0f172a; border-radius: 10px; padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between;
+    }
+    .account-label { font-size: 0.9rem; color: #e2e8f0; }
+    .account-sub   { font-size: 0.75rem; color: #64748b; margin-top: 2px; }
+
+    .instructions {
+      background: #0f172a; border-radius: 10px; padding: 14px;
+      font-size: 0.8rem; color: #94a3b8; line-height: 1.7; margin-bottom: 16px;
+    }
+    .instructions strong { color: #e2e8f0; }
+    .instructions ol { padding-left: 16px; }
+    .instructions li { margin-bottom: 4px; }
+
+    /* first-run full-page prompt */
+    #first-run {
+      display: none; max-width: 500px; margin: 60px auto;
+      background: #1e293b; border: 1px solid #334155; border-radius: 16px; padding: 32px;
+      text-align: center;
+    }
+    #first-run h2 { margin-bottom: 10px; }
+    #first-run p  { color: #94a3b8; font-size: 0.9rem; margin-bottom: 24px; }
+  </style>
+</head>
+<body>
+
+  <!-- ── Main dashboard ───────────────────────────────────────────────────── -->
+  <div id="main-view">
+    <div class="header">
+      <h1>Air Quality Dashboard</h1>
+      <div class="header-right">
+        <span class="last-updated" id="last-updated"></span>
+        <button class="btn-ghost" onclick="loadData()">Refresh</button>
+        <button class="btn-ghost" onclick="openSettings()">⚙ Accounts</button>
+      </div>
+    </div>
+    <div class="banner banner-error"   id="error-banner"></div>
+    <div class="banner banner-success" id="success-banner"></div>
+    <div id="devices-grid"></div>
+  </div>
+
+  <!-- ── First-run prompt (shown when no accounts configured) ─────────────── -->
+  <div id="first-run">
+    <h2>Welcome to Air Quality Dashboard</h2>
+    <p>No Amazon accounts configured yet. Add your first account to get started.</p>
+    <button class="btn-primary" onclick="openSettings()">Add Amazon Account</button>
+  </div>
+
+  <!-- ── Settings overlay ─────────────────────────────────────────────────── -->
+  <div id="settings-overlay" onclick="closeSettings()"></div>
+  <div id="settings-panel">
+    <div class="panel-header">
+      <h2 style="margin:0">Accounts</h2>
+      <button class="close-btn" onclick="closeSettings()">✕</button>
+    </div>
+
+    <!-- Existing accounts -->
+    <div id="account-list" class="account-list"></div>
+
+    <hr class="divider" />
+
+    <!-- Debug -->
+    <button class="btn-ghost" style="width:100%;margin-bottom:16px" onclick="runDebug()">🔍 Debug API Response</button>
+    <pre id="debug-out" style="display:none;background:#0f172a;border-radius:8px;padding:12px;font-size:0.72rem;color:#94a3b8;white-space:pre-wrap;word-break:break-all;max-height:260px;overflow-y:auto;margin-bottom:16px"></pre>
+
+    <hr class="divider" />
+
+    <!-- Add account form -->
+    <h2>Add Account</h2>
+
+    <div class="instructions">
+      <strong>How to get your cookie string:</strong>
+      <ol>
+        <li>Run <code>py auth_helper.py</code> — it opens alexa.amazon.com</li>
+        <li>Press <strong>F12</strong> → <strong>Network</strong> tab</li>
+        <li>Press <strong>F5</strong> to refresh the page</li>
+        <li>Click the first request in the list</li>
+        <li>Click <strong>Headers</strong> → scroll to <strong>Request Headers</strong></li>
+        <li>Find <strong>cookie:</strong> → right-click → <strong>Copy value</strong></li>
+        <li>Paste below</li>
+      </ol>
+    </div>
+
+    <div class="form-group">
+      <label for="acct-label">Account label (e.g. "My Home")</label>
+      <input type="text" id="acct-label" placeholder="My Home" />
+    </div>
+    <div class="form-group">
+      <label for="acct-cookies">Cookie string (from DevTools)</label>
+      <textarea id="acct-cookies" placeholder="ubid-main=xxx; x-main=xxx; session-id=xxx; …"></textarea>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="saveAccount()">Save Account</button>
+      <button class="btn-ghost"   onclick="closeSettings()">Cancel</button>
+    </div>
+    <div class="banner banner-error"   id="settings-error"   style="margin-top:14px"></div>
+    <div class="banner banner-success" id="settings-success" style="margin-top:14px"></div>
+  </div>
+
+  <script>
+    const REFRESH_MS = 30_000;
+    let hasAccounts = false;
+
+    // ── Boot: check if any accounts exist ─────────────────────────────────────
+    google.script.run
+      .withSuccessHandler(initView)
+      .withFailureHandler(err => showBanner("error-banner", err.message))
+      .getAccountLabels();
+
+    function initView(labels) {
+      hasAccounts = labels && labels.length > 0;
+      if (hasAccounts) {
+        document.getElementById("main-view").style.display = "";
+        document.getElementById("first-run").style.display = "none";
+        loadData();
+        setInterval(loadData, REFRESH_MS);
+      } else {
+        document.getElementById("main-view").style.display = "none";
+        document.getElementById("first-run").style.display = "";
+      }
+    }
+
+    // ── Dashboard data ────────────────────────────────────────────────────────
+    function loadData() {
+      showSkeletons();
+      google.script.run
+        .withSuccessHandler(handleData)
+        .withFailureHandler(err => showBanner("error-banner", err.message))
+        .getAllReadings();
+    }
+
+    function handleData(devices) {
+      hideBanner("error-banner");
+      const grid = document.getElementById("devices-grid");
+
+      if (!devices || devices.error) {
+        showBanner("error-banner", (devices && devices.error) || "No data returned.");
+        grid.innerHTML = "";
+        return;
+      }
+
+      const errored = devices.filter(d => d.error);
+      const ok      = devices.filter(d => !d.error);
+      if (errored.length) showBanner("error-banner", errored.map(d => `${d.accountLabel}: ${d.error}`).join("<br>"));
+
+      grid.innerHTML = ok.length
+        ? ok.map(deviceCardHTML).join("")
+        : `<div class="no-data">No air quality devices found on this account.<br>
+           Try running <strong>debugRaw("My Home")</strong> in the GAS console to inspect the raw API response.</div>`;
+
+      document.getElementById("last-updated").textContent = "Updated " + new Date().toLocaleTimeString();
+    }
+
+    function showSkeletons() {
+      document.getElementById("devices-grid").innerHTML =
+        [1,2].map(() => `<div class="skeleton"></div>`).join("");
+    }
+
+    // ── Settings panel ────────────────────────────────────────────────────────
+    function openSettings() {
+      google.script.run
+        .withSuccessHandler(renderAccountList)
+        .withFailureHandler(() => renderAccountList([]))
+        .getAccountLabels();
+      document.getElementById("settings-overlay").style.display = "block";
+      document.getElementById("settings-panel").style.display = "block";
+      hideBanner("settings-error");
+      hideBanner("settings-success");
+    }
+
+    function closeSettings() {
+      document.getElementById("settings-overlay").style.display = "none";
+      document.getElementById("settings-panel").style.display = "none";
+    }
+
+    function renderAccountList(labels) {
+      const el = document.getElementById("account-list");
+      if (!labels || labels.length === 0) {
+        el.innerHTML = `<p style="color:#64748b;font-size:.85rem">No accounts yet.</p>`;
+        return;
+      }
+      el.innerHTML = labels.map(lbl => `
+        <div class="account-item">
+          <div>
+            <div class="account-label">${esc(lbl)}</div>
+            <div class="account-sub">Amazon account</div>
+          </div>
+          <button class="btn-danger" onclick="removeAccount('${esc(lbl)}')">Remove</button>
+        </div>`).join("");
+    }
+
+    function saveAccount() {
+      const label  = document.getElementById("acct-label").value.trim();
+      const cookies = document.getElementById("acct-cookies").value.trim();
+
+      if (!label)   return showSettingsMsg("error", "Please enter an account label.");
+      if (!cookies || !cookies.includes("="))
+        return showSettingsMsg("error", "Cookie string looks empty or invalid.");
+
+      showSettingsMsg("success", "Saving…");
+      google.script.run
+        .withSuccessHandler(() => {
+          showSettingsMsg("success", `Account "${label}" saved!`);
+          document.getElementById("acct-label").value   = "";
+          document.getElementById("acct-cookies").value = "";
+          // If this was first account, switch to dashboard view
+          if (!hasAccounts) {
+            hasAccounts = true;
+            document.getElementById("main-view").style.display = "";
+            document.getElementById("first-run").style.display = "none";
+            loadData();
+            setInterval(loadData, REFRESH_MS);
+          }
+          renderAccountList([label]);
+        })
+        .withFailureHandler(err => showSettingsMsg("error", err.message))
+        .setupAccount(label, cookies);
+    }
+
+    function runDebug() {
+      const out = document.getElementById("debug-out");
+      out.style.display = "block";
+      out.textContent = "Fetching…";
+      google.script.run
+        .withSuccessHandler(info => { out.textContent = JSON.stringify(info, null, 2); })
+        .withFailureHandler(err  => { out.textContent = "Error: " + err.message; })
+        .getDebugInfo();
+    }
+
+    function removeAccount(label) {
+      if (!confirm(`Remove account "${label}"?`)) return;
+      google.script.run
+        .withSuccessHandler(() => {
+          showSettingsMsg("success", `"${label}" removed.`);
+          openSettings();
+        })
+        .withFailureHandler(err => showSettingsMsg("error", err.message))
+        .removeAccount(label);
+    }
+
+    // ── Render helpers ────────────────────────────────────────────────────────
+    function pm25Level(v) {
+      if (v == null) return "unknown";
+      if (v <= 12)    return "good";
+      if (v <= 35.4)  return "moderate";
+      if (v <= 55.4)  return "sensitive";
+      if (v <= 150.4) return "unhealthy";
+      if (v <= 250.4) return "very-unhealthy";
+      return "hazardous";
+    }
+    function aqiLevel(v) {
+      if (v == null) return "unknown";
+      if (v <= 50)  return "good";
+      if (v <= 100) return "moderate";
+      if (v <= 150) return "sensitive";
+      if (v <= 200) return "unhealthy";
+      if (v <= 300) return "very-unhealthy";
+      return "hazardous";
+    }
+    const LEVEL_LABELS = {
+      good:"Good", moderate:"Moderate", sensitive:"Sensitive Groups",
+      unhealthy:"Unhealthy", "very-unhealthy":"Very Unhealthy",
+      hazardous:"Hazardous", unknown:"No Data",
+    };
+    function overallLevel(d) {
+      if (d.readings.aqi?.value  != null) return aqiLevel(d.readings.aqi.value);
+      if (d.readings.pm25?.value != null) return pm25Level(d.readings.pm25.value);
+      return "unknown";
+    }
+    function rv(r, dec=1) { return (!r || r.value==null) ? "—" : Number(r.value).toFixed(dec); }
+    function ru(r, fb="") { return r?.unit || fb; }
+    function ri(label, r, unit, dec, lvl) {
+      return `<div class="reading-item">
+        <div class="reading-label">${label}</div>
+        <div class="reading-value level-${lvl||"unknown"}">${rv(r,dec)}</div>
+        <div class="reading-unit">${unit}</div>
+      </div>`;
+    }
+    function deviceCardHTML(d) {
+      const r   = d.readings;
+      const lvl = overallLevel(d);
+      const p25 = r.pm25?.value != null ? pm25Level(r.pm25.value) : "unknown";
+      return `<div class="device-card">
+        <div class="device-header">
+          <div>
+            <div class="device-name">${esc(d.deviceName)}</div>
+            <div class="device-account">${esc(d.accountLabel)}</div>
+          </div>
+          <span class="aqi-badge badge-${lvl}">${LEVEL_LABELS[lvl]}</span>
+        </div>
+        <div class="readings-grid">
+          ${ri("PM2.5",    r.pm25,        "μg/m³", 1, p25)}
+          ${ri("PM10",     r.pm10,        "μg/m³", 1, null)}
+          ${ri("VOC",      r.voc,         ru(r.voc,"index"), 0, null)}
+          ${ri("CO",       r.co,          ru(r.co,"ppm"),    2, null)}
+          ${ri("CO₂",      r.co2,         "ppm",   0, null)}
+          ${ri("Temp",     r.temperature, ru(r.temperature,"°C"), 1, null)}
+          ${ri("Humidity", r.humidity,    "%",     1, null)}
+          ${r.aqi ? ri("AQI", r.aqi, "", 0, aqiLevel(r.aqi.value)) : ""}
+        </div>
+      </div>`;
+    }
+    function esc(s) {
+      return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+    }
+    function showBanner(id, msg) {
+      const el = document.getElementById(id);
+      el.innerHTML = msg; el.style.display = "block";
+    }
+    function hideBanner(id) { document.getElementById(id).style.display = "none"; }
+    function showSettingsMsg(type, msg) {
+      hideBanner("settings-error"); hideBanner("settings-success");
+      showBanner(type === "error" ? "settings-error" : "settings-success", msg);
+    }
+  </script>
+</body>
+</html>
