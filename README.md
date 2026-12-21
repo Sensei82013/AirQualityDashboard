@@ -88,3 +88,7 @@ If a card shows "Auth expired", the cookie has expired: run `auth_helper.py` aga
 Early and experimental. The device filter matches on names, capabilities and
 appliance types, and the debugging helpers are there because the exact Alexa
 endpoint and response shape that carry sensor readings may vary.
+
+## Feedback
+
+Still early. If you have Alexa-linked air sensors and got further than I did, or you spot something wrong, please open an [issue](https://github.com/Sensei82013/AirQualityDashboard/issues) or say hi on [LinkedIn](https://www.linkedin.com/in/tobi-spitz-58b64a1b7/).
